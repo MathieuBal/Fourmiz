@@ -9,7 +9,7 @@ const engine = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .find(match => match[1].includes('function colony('))[1];
 
 function loadWorld(duel) {
-  return runInNewContext(engine + '\n;({ colony, activityReason, trailActivity, assessEncounter, recordEncounter, contestedPatches, ground, W, STEP })', {
+  return runInNewContext(engine + '\n;({ colony, activityReason, trailActivity, assessEncounter, recordEncounter, contestedPatches, ground, weather, beginRain, endRain, updateWeather, W, STEP })', {
     location: { search: '?duel=' + Number(duel) },
     URLSearchParams
   });
@@ -343,3 +343,33 @@ for (const team of [0, 1]) {
     assert.equal(away.divertedCarriers, 1);
   });
 }
+
+test('une averse ouvre de nouvelles ressources et préserve les obstacles posés à la main',()=>{
+  const {colony,beginRain,endRain,weather}=loadWorld(false);
+  const c=colony();
+  c.paint(97,69,true);
+  const walls=[...c.walls], seeds=c.food.reduce((n,f)=>n+f.amount,0);
+  assert.equal(walls.length,1);
+  beginRain(c);
+  assert.ok(weather.rain && weather.debris.size);
+  assert.ok(!weather.debris.has(walls[0]));
+  endRain(c);endRain(c);
+  assert.deepEqual([...c.walls],walls);
+  assert.equal(c.food.reduce((n,f)=>n+f.amount,0),seeds+32);
+  assert.equal(weather.rain,false);
+});
+
+test('la pluie accélère la disparition du signal sur les deux cartes de pistes',()=>{
+  function remaining(wet){
+    const {colony,weather,STEP}=loadWorld(true);
+    const colonies=[colony(Math.random,0),colony(Math.random,1)];
+    weather.rain=wet;
+    return colonies.map(c=>{
+      c.scent.fill(1);
+      for(let i=0;i<17;i++)c.tick(STEP);
+      return c.scent[982];
+    });
+  }
+  const dry=remaining(false),wet=remaining(true);
+  for(let i=0;i<2;i++)assert.ok(dry[i]>wet[i]&&wet[i]>0);
+});
